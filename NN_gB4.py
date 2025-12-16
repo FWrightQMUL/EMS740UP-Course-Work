@@ -4,6 +4,8 @@ from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 import matplotlib.pyplot as plt
 from sklearn.preprocessing import StandardScaler
+import numpy as np
+from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error
 
 X_train = pd.read_csv("train_reduced_gB4.csv")
 Y_train = pd.read_csv("train_target_gB4.csv")
@@ -103,6 +105,8 @@ with torch.no_grad():
         preds = model(Xb)
         test_loss += criterion(preds, Yb).item()
 
+
+
 print("Final Test MSE:", test_loss)
 
 preds = model(X_test_t).detach().numpy()
@@ -112,6 +116,33 @@ preds = pd.read_csv("NN_pred_gB4.csv")
 true = pd.read_csv("test_target_gB4.csv")
 pred_vals = preds.values.flatten()
 true_vals = true.values.flatten()
+
+# Diagnostic metrics
+mae = mean_absolute_error(true_vals, pred_vals)
+rmse = np.sqrt(mean_squared_error(true_vals, pred_vals))
+r2 = r2_score(true_vals, pred_vals)
+
+# MASE: scale by the mean absolute difference of successive training targets
+train_vals = Y_train.values.flatten()
+if train_vals.size > 1:
+    denom = np.mean(np.abs(train_vals[1:] - train_vals[:-1]))
+else:
+    denom = 0.0
+
+if denom == 0:
+    mase = np.nan
+else:
+    mase = mae / denom
+
+print("\nDiagnostic metrics on test set:")
+print(f"R2: {r2:.4f}")
+print(f"MAE: {mae:.6f}")
+print(f"MASE: {mase if not np.isnan(mase) else 'NaN (denominator 0)'}")
+print(f"RMSE: {rmse:.6f}\n")
+
+# Save metrics to CSV
+metrics = {"r2": r2, "mae": mae, "mase": float(mase) if not np.isnan(mase) else None, "rmse": rmse}
+pd.DataFrame(list(metrics.items()), columns=["metric", "value"]).to_csv("NN_metrics_gB4.csv", index=False)
 
 plt.figure(figsize=(6, 6))
 plt.scatter(true_vals, pred_vals, alpha=0.6)
